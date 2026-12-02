@@ -51,55 +51,22 @@ html,body{width:100%;height:100%;overflow:hidden;background:#0c0c0c}
 // Si queda vacío, se muestran los datos de ejemplo de abajo.
 const SHEET_CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vR24HF7g3zb_vez8iY4oifO6VLI327Ex6J70OMEzr1zqk9iSAJ5t0RM1PCGsnPPyr5I1xpzAoqAnuug/pub?gid=980996608&single=true&output=csv";
 const REFRESH_SEG = 60;
-// El color del nombre depende del precio de la fila (columna "precio").
+// El color del nombre sale de la columna "color" de la planilla (verde, blanco, amarillo, azul, lila).
+// Si esa celda está vacía o mal escrita, el nombre queda en blanco. El precio de la leyenda sale de "precio" acá abajo.
 const NIVELES = [
-  {precio:3500, color:"#8fd18f", nombre:"Verde"},
-  {precio:5000, color:"#f4f2ea", nombre:"BierLife"},
-  {precio:6000, color:"#f6dd8a", nombre:"Invitadas"},
-  {precio:6500, color:"#8ecae6", nombre:"Azul"},
-  {precio:8500, color:"#c9a0f0", nombre:"Lila"}
+  {clave:"verde",    color:"#8fd18f", nombre:"Verde",     precio:3500},
+  {clave:"blanco",   color:"#f4f2ea", nombre:"BierLife",  precio:5000},
+  {clave:"amarillo", color:"#f6dd8a", nombre:"Invitadas", precio:6000},
+  {clave:"azul",     color:"#8ecae6", nombre:"Azul",      precio:6500},
+  {clave:"lila",     color:"#c9a0f0", nombre:"Lila",      precio:8500}
 ];
+const ALIAS = {violeta:"lila", morado:"lila", celeste:"azul", blanca:"blanco", amarilla:"amarillo"};
 // Columnas: se muestran TODAS las columnas de la planilla, en el mismo orden, salvo las ocultas.
 // Para agregar una columna, escribila en la fila 1 de la planilla. Para sacarla, borrala.
-const OCULTAS = ["precio","disponible"];             // se usan pero no se dibujan
+const OCULTAS = ["precio","color","disponible"];             // se usan pero no se dibujan
 const ETIQUETAS = {canilla:"N°", cerveceria:"Cervecería", nombre:"Nombre", abv:"Vol.%", ibu:"IBU"}; // título a mostrar (el resto usa el texto de la planilla)
 const ANCHOS = {canilla:.45, cerveceria:1.3, nombre:2, abv:.75, ibu:.6}; // ancho relativo (las demás = 1)
-const SAMPLE = `canilla,cerveceria,nombre,abv,ibu,precio,disponible
-1,BierLife,Doble IPA,8,85,5000,SI
-2,BierLife,Honey,5,20,5000,SI
-3,BierLife,IPL,5,30,5000,SI
-4,BierLife,Golden,5,20,5000,SI
-5,BierLife,Cream Stout,5,30,5000,SI
-6,BierLife,Trigo,4,25,3500,SI
-7,BierLife,Red Ale,5,30,5000,SI
-8,BierLife,IPA Whisky,8,45,5000,SI
-9,BierLife,Porter Coco Vainilla,5,30,5000,SI
-10,BierLife,IPA Argenta,5,30,5000,SI
-11,BierLife,Session IPA,5,30,5000,SI
-12,BierLife,Limonada,0,0,3500,SI
-14,BierLife,Frambuesa,5,15,5000,SI
-15,BierLife,Wheat Wine,8,30,5000,SI
-16,BierLife,Soda,0,0,5000,SI
-17,BierLife,Imperial Stout,10,30,5000,SI
-20,BierLife,Session IPA Kush,5,30,5000,SI
-22,Minga,Hazy IPA,5,20,6500,SI
-27,Cheverry,Hazy Pale Ale,5,30,6500,SI
-36,Madre Tierra,Saison Grisette,4,25,3500,SI
-37,Salmon,American IPA,5,45,6500,SI
-38,Buko,Micro NEIPA Incógnita Nectarón,5,30,8500,SI
-39,Salmon,Imperial Stout Mapachito,8,25,6500,SI
-40,Cheverry,Wee Heavy,9,20,6000,SI
-42,Astor,Fuaaa Neipa Argenta,7,30,8500,SI
-43,Salmon,Doble IPA,7,70,6500,SI
-44,Baum,Gladstone Stout,7,27,6000,SI
-45,Cestari,Tea Bitter Spritz,0,0,3500,SI
-46,Cestari,Gin Tonic Frutos Rojos,9,0,8500,SI
-48,Kraken,American Barley Wine,8,55,6000,SI
-49,Bauer,Sidra,6,0,6500,SI
-50,Cestari,Fernet con Coca 70/30,9,30,8500,SI
-63,Cestari,Tinto de Verano,9,0,8500,SI
-64,Cestari,Aperol,10,0,8500,SI
-65,Cestari,Vermut,11,0,8500,SI`;
+const SAMPLE = ``;
 // ===========================
 function parseCSV(t){const rows=[];let r=[],f="",q=false;for(let i=0;i<t.length;i++){const c=t[i];if(q){if(c=='"'){if(t[i+1]=='"'){f+='"';i++}else q=false}else f+=c}else if(c=='"')q=true;else if(c==','){r.push(f);f=""}else if(c=='\n'||c=='\r'){if(c=='\r'&&t[i+1]=='\n')i++;r.push(f);rows.push(r);r=[];f=""}else f+=c}if(f!==""||r.length){r.push(f);rows.push(r)}return rows}
 const norm=s=>s.normalize("NFD").replace(/[\u0300-\u036f]/g,"").trim().toLowerCase();
@@ -110,7 +77,9 @@ function toData(csv){const rows=parseCSV(csv).filter(r=>r.some(c=>c.trim()));if(
   return{cols,items}}
 function el(tag,cls,txt){const e=document.createElement(tag);if(cls)e.className=cls;if(txt!==undefined)e.textContent=txt;return e}
 const fmt=n=>"$"+n.toLocaleString("es-AR");
-function colorDe(p){const n=Number(String(p).replace(/\D/g,""));return(NIVELES.find(x=>x.precio===n)||{color:"#f4f2ea"}).color}
+const precioNum=o=>Number(String(o.precio||"").replace(/\D/g,""));
+function nivelDe(o){const c=norm(o.color||""),k=ALIAS[c]||c;
+  return NIVELES.find(x=>x.clave===k)||NIVELES.find(x=>x.precio===precioNum(o))||NIVELES.find(x=>x.clave==="blanco")}
 function vol(v){return v?v.replace("%","").replace(".",",")+"°":""}
 function row(cls,cells){const r=el("div","row "+cls);cells.forEach(([x,col,c])=>{const s=el("span",c||"",x);if(col)s.style.color=col;r.append(s)});return r}
 function celda(k,o){const v=o[k]||"";if(k==="abv")return vol(v);if(k==="ibu")return Number(v)>0?v:"-";return v}
@@ -119,14 +88,14 @@ function ajustar(root){root.querySelectorAll(".row>span").forEach(s=>{let f=pars
 function render(d){
   const {cols,items}=d;
   const lg=document.getElementById("lg");lg.replaceChildren();
-  NIVELES.forEach(n=>{const s=el("span","",n.nombre+" "+fmt(n.precio));s.style.color=n.color;lg.append(s)});
+  NIVELES.filter(n=>items.some(o=>nivelDe(o)===n)).forEach(n=>{const o=items.find(o=>nivelDe(o)===n&&precioNum(o)>0);const s=el("span","",n.nombre+" "+fmt(o?precioNum(o):n.precio));s.style.color=n.color;lg.append(s)});
   const box=document.getElementById("tables");box.replaceChildren();
   const k=items.length>24?3:items.length>12?2:1,per=Math.max(1,Math.ceil(items.length/k));
   const fr=cols.map(c=>(ANCHOS[c.k]||1)+"fr").join(" ");
   for(let i=0;i<k;i++){const t=el("div","tbl");t.style.setProperty("--cols",fr);
     t.append(row("hd",cols.map(c=>[c.label])));
     items.slice(i*per,(i+1)*per).forEach(o=>{
-      t.append(row(norm(o.disponible||"si")==="no"?"off":"",cols.map(c=>[celda(c.k,o),c.k==="nombre"?colorDe(o.precio):null,c.k==="nombre"?"l":""])))});
+      t.append(row(norm(o.disponible||"si")==="no"?"off":"",cols.map(c=>[celda(c.k,o),c.k==="nombre"?nivelDe(o).color:null,c.k==="nombre"?"l":""])))});
     box.append(t);
     t.style.setProperty("--rh",(box.clientHeight/(per+1.1))+"px")}
   ajustar(box);
